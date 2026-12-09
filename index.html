@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>8051 마이크로프로세서 실습 보드 시뮬레이터</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* 16x2 캐릭터 LCD 폰트 및 백라이트 스타일 */
+        .lcd-screen {
+            background: linear-gradient(180deg, #98b828 0%, #86a61e 100%);
+            box-shadow0 rgba(255, 255, 255, 0.25);
+            letter-spacing: 0.12em;
+        }
+        /* PCB 기판 텍스처 및 솔더마스크 녹색 */
+        .pcb-board {
+            background-color: #167a34;
+            background-image: 
+                radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 0),
+                linear-gradient(135deg, #1b8a3c 0%, #12692b 100%);
+            background-size: 16px 16px, 100% 100%;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #22a349;
+        }
+        /* PCB 실크스크린 텍스트 */
+        .silkscreen {
+            color: rgba(255, 255, 255, 0.88);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            user-select: none;
+        }
+        /* 빨간색 LED 발광 효과 */
+        .led-off {
+            background: radial-gradient(circle at 35% 35%, #7f1d1d, #450a0a);
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.8), 0 1px 2px rgba(255,255,255,0.2);
+        }
+        .led-on {
+            background: radial-gradient(circle at 35% 35%, #ffffff 0%, #ff4d4d 35%, #dc2626 80%, #991b1b 100%);
+            box-shadow: 0 0 14px #ef4444, 0 0 28px #dc2626, inset 0 0 6px #fff;
+        }
+        /* 40핀 DIP IC 칩 스타일 */
+        .dip-ic {
+            background: linear-gradient(180deg, #27272a 0%, #18181b 100%);
+            box-shadow: 0 6px 12px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+        }
+        /* 택트 스위치 버튼 효과 */
+        .tact-btn:active {
+            transform: scale(0.92);
+        }
+        /* 스크롤바 커스텀 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="bg-slate-900 border-b border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-emerald-600 flex items-center justify-center font-bold text-white shadow-lg shadow-emerald-900/50">
+                8051
+            </div>
+            <div>
+                <h1 class="text-base sm:text-lg font-bold text-white leading-tight">8051 마이크로프로세서 실습 보드 시뮬레이터</h1>
+                <p class="text-xs text-slate-400">AT89S51 / 11.0592MHz / 7장 LED·스위치·인터럽트·타이머 실습 환경</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+            <span id="status-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-medium flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                MCU 실행 중
+            </span>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 영역 (좌: 가상 PCB 보드 / 우: C 코드 에디터 및 실행기) -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4 max-w-[1600px] w-full mx-auto">
+        
+        <!-- ==================== 왼쪽 영역: 가상 8051 PCB 보드 UI ==================== -->
+        <section class="lg:col-span-6 flex flex-col gap-4">
+            
+            <!-- PCB 보드 본체 -->
+            <div class="pcb-board rounded-2xl p-4 sm:p-6 relative border-4 border-[#0e4f21] select-none overflow-hidden">
+                
+                <!-- 4개 모서리 마운팅 홀 -->
+                <div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-amber-400 absolute top-2.5 left-2.5 shadow-inner"></div>
+                <div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-amber-400 absolute top-2.5 right-2.5 shadow-inner"></div>
+                <div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-amber-400 absolute bottom-2.5 left-2.5 shadow-inner"></div>
+                <div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-amber-400 absolute bottom-2.5 right-2.5 shadow-inner"></div>
+
+                <!-- 상단부: CON1(USB 전원) + 16x2 캐릭터 LCD 모듈 -->
+                <div class="flex items-start gap-3 mb-5 mt-1">
+                    <!-- 좌측 가변저항 & 마이크로 USB 전원 모듈 -->
+                    <div class="flex flex-col items-center gap-2 pt-2">
+                        <div class="w-7 h-7 bg-blue-600 rounded border border-blue-400 flex items-center justify-center shadow" title="LCD 명암 조절 가변저항">
+                            <div class="w-4 h-4 rounded-full bg-slate-200 flex items-center justify-center">
+                                <div class="w-3 h-0.5 bg-slate-500 rotate-45"></div>
+                            </div>
+                        </div>
+                        <div class="bg-zinc-900 border border-zinc-700 rounded p-1.5 flex flex-col items-center shadow-md">
+                            <div class="w-6 h-4 bg-zinc-300 rounded-xs border border-zinc-500 mb-1"></div>
+                            <span class="text-[8px] text-zinc-400 font-mono">VBUS</span>
+                            <span class="text-[8px] text-zinc-400 font-mono">GND</span>
+                        </div>
+                        <span class="silkscreen">CON1</span>
+                    </div>
+
+                    <!-- 16x2 캐릭터 LCD 모듈 -->
+                    <div class="flex-1 bg-zinc-900 p-2.5 sm:p-3 rounded-xl border-2 border-zinc-700 shadow-2xl">
+                        <!-- 상단 납땜 핀 16개 장식 -->
+                        <div class="flex justify-between px-2 mb-1.5 opacity-60">
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                            <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span><span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                        </div>
+                        <!-- LCD 액정 화면 -->
+                        <div class="lcd-screen rounded-md px-3 py-2.5 border-4 border-zinc-800">
+                            <div id="lcd-line-1" class="text-sm sm:text-base font-bold whitespace-pre overflow-hidden">8051 LAB EX 1-1 </div>
+                            <div id="lcd-line-2" class="text-sm sm:text-base font-bold whitespace-pre overflow-hidden mt-0.5">P1:0x0E LED1 ON </div>
+                        </div>
+                        <div class="flex justify-between text-[9px] text-amber-300/80 font-mono mt-1 px-1">
+                            <span>1 (VSS)</span>
+                            <span>1602A LCD MODULE</span>
+                            <span>16 (K)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 중단부: CON2 ISP + 40핀 DIP AT89S51 MCU + 11.0592MHz 크리스탈 + LED5(전원) -->
+                <div class="grid grid-cols-12 gap-2 items-center my-4">
+                    <!-- CON2 ISP 헤더 -->
+                    <div class="col-span-2 flex flex-col items-center">
+                        <div class="bg-zinc-900 p-1.5 rounded border border-zinc-700 grid grid-cols-2 gap-1.5 shadow">
+                            <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div><div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+                            <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div><div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+                            <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div><div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+                            <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div><div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+                            <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div><div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+                        </div>
+                        <span class="silkscreen mt-1 text-center">CON2<br>ISP</span>
+                    </div>
+
+                    <!-- 중앙 40핀 DIP 8051 칩 -->
+                    <div class="col-span-8 flex flex-col items-center">
+                        <span class="silkscreen mb-0.5 self-start ml-2">U1</span>
+                        <!-- 상단 IC 핀 20개 -->
+                        <div class="w-full flex justify-between px-2">
+                            <script>
+                                for(let i=0; i<20; i++) document.write('<div class="w-1.5 h-2 bg-zinc-300 rounded-t-xs"></div>');
+                            </script>
+                        </div>
+                        <!-- IC 패키지 몸체 -->
+                        <div class="dip-ic w-full py-3.5 px-4 rounded-sm border border-zinc-700 flex items-center justify-between relative">
+                            <div class="w-3 h-6 rounded-r-full bg-zinc-900 border-r border-zinc-700 -ml-4"></div>
+                            <div class="text-center">
+                                <div class="text-zinc-400 font-bold text-xs sm:text-sm tracking-widest">ATMEL</div>
+                                <div class="text-zinc-300 font-mono text-[11px] sm:text-xs">AT89S51-24PU</div>
+                            </div>
+                            <div class="text-[9px] text-zinc-500 font-mono">8051 MCU</div>
+                        </div>
+                        <!-- 하단 IC 핀 20개 -->
+                        <div class="w-full flex justify-between px-2">
+                            <script>
+                                for(let i=0; i<20; i++) document.write('<div class="w-1.5 h-2 bg-zinc-300 rounded-b-xs"></div>');
+                            </script>
+                        </div>
+                    </div>
+
+                    <!-- 우측 전원 LED5 & 크리스탈 -->
+                    <div class="col-span-2 flex flex-col items-center gap-2">
+                        <div class="flex flex-col items-center">
+                            <div class="w-4 h-4 rounded-full led-on"></div>
+                            <span class="silkscreen mt-1">LED5</span>
+                            <span class="text-[8px] text-emerald-200">PWR</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 크리스탈 발진기 영역 -->
+                <div class="flex justify-end pr-8 -mt-2 mb-3">
+                    <div class="flex flex-col items-center">
+                        <div class="bg-gradient-to-b from-zinc-200 via-zinc-300 to-zinc-400 text-zinc-900 font-mono font-bold text-[10px] px-3 py-1 rounded-full border border-zinc-500 shadow">
+                            11.0592
+                        </div>
+                        <span class="silkscreen mt-0.5">Y1 11.0592Mhz</span>
+                    </div>
+                </div>
+
+                <!-- 하단부: CON3 RS-232 + 저항/LED1~4 + MAX232 + SW1(RST) + SW2(INT0) + SW3(DIP SW) -->
+                <div class="grid grid-cols-12 gap-2 items-end pt-2 border-t border-emerald-500/30">
+                    
+                    <!-- 좌측 CON3 RS-232 DB9 커넥터 -->
+                    <div class="col-span-2 flex flex-col items-center justify-center">
+                        <div class="w-8 h-20 bg-zinc-300 rounded border-2 border-zinc-500 flex flex-col items-center justify-between py-1 shadow-lg">
+                            <div class="w-3 h-3 rounded-full bg-zinc-600 border border-zinc-400"></div>
+                            <div class="w-4 h-10 bg-zinc-800 rounded-xs flex flex-col justify-around items-center py-1">
+                                <div class="w-1 h-1 rounded-full bg-amber-400"></div>
+                                <div class="w-1 h-1 rounded-full bg-amber-400"></div>
+                                <div class="w-1 h-1 rounded-full bg-amber-400"></div>
+                                <div class="w-1 h-1 rounded-full bg-amber-400"></div>
+                            </div>
+                            <div class="w-3 h-3 rounded-full bg-zinc-600 border border-zinc-400"></div>
+                        </div>
+                        <span class="silkscreen mt-1 text-center">CON3<br>RS-232</span>
+                    </div>
+
+                    <!-- 중앙: 저항 R1~R4 + LED1~LED4 + MAX232 칩 -->
+                    <div class="col-span-5 flex flex-col items-center gap-3">
+                        <!-- 저항 R1 ~ R4 -->
+                        <div class="grid grid-cols-4 gap-2 w-full px-1">
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen text-[9px]">R1</span>
+                                <div class="w-2 h-6 bg-amber-200 rounded-xs border border-amber-600 flex flex-col justify-evenly">
+                                    <div class="h-0.5 bg-red-600"></div><div class="h-0.5 bg-yellow-500"></div><div class="h-0.5 bg-amber-900"></div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen text-[9px]">R2</span>
+                                <div class="w-2 h-6 bg-amber-200 rounded-xs border border-amber-600 flex flex-col justify-evenly">
+                                    <div class="h-0.5 bg-red-600"></div><div class="h-0.5 bg-yellow-500"></div><div class="h-0.5 bg-amber-900"></div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen text-[9px]">R3</span>
+                                <div class="w-2 h-6 bg-amber-200 rounded-xs border border-amber-600 flex flex-col justify-evenly">
+                                    <div class="h-0.5 bg-red-600"></div><div class="h-0.5 bg-yellow-500"></div><div class="h-0.5 bg-amber-900"></div>
+                                </div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen text-[9px]">R4</span>
+                                <div class="w-2 h-6 bg-amber-200 rounded-xs border border-amber-600 flex flex-col justify-evenly">
+                                    <div class="h-0.5 bg-red-600"></div><div class="h-0.5 bg-yellow-500"></div><div class="h-0.5 bg-amber-900"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- LED1 ~ LED4 (P1.0 ~ P1.3) -->
+                        <div class="grid grid-cols-4 gap-2 w-full bg-black/20 p-2 rounded-lg border border-emerald-400/20">
+                            <div class="flex flex-col items-center">
+                                <div id="led-1" class="w-5 h-5 sm:w-6 sm:h-6 rounded-full led-off transition-all duration-75"></div>
+                                <span class="silkscreen mt-1">LED1</span>
+                                <span class="text-[8px] text-emerald-200 font-mono">P1.0</span>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div id="led-2" class="w-5 h-5 sm:w-6 sm:h-6 rounded-full led-off transition-all duration-75"></div>
+                                <span class="silkscreen mt-1">LED2</span>
+                                <span class="text-[8px] text-emerald-200 font-mono">P1.1</span>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div id="led-3" class="w-5 h-5 sm:w-6 sm:h-6 rounded-full led-off transition-all duration-75"></div>
+                                <span class="silkscreen mt-1">LED3</span>
+                                <span class="text-[8px] text-emerald-200 font-mono">P1.2</span>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div id="led-4" class="w-5 h-5 sm:w-6 sm:h-6 rounded-full led-off transition-all duration-75"></div>
+                                <span class="silkscreen mt-1">LED4</span>
+                                <span class="text-[8px] text-emerald-200 font-mono">P1.3</span>
+                            </div>
+                        </div>
+
+                        <!-- MAX232CPE 칩 -->
+                        <div class="w-full dip-ic py-2 px-2 rounded-sm border border-zinc-700 text-center">
+                            <div class="text-[9px] text-zinc-400 font-mono">MAX232CPE</div>
+                        </div>
+                    </div>
+
+                    <!-- 우측: SW1(RST), SW2(INT0), SW3(2핀 빨간색 딥스위치) -->
+                    <div class="col-span-5 flex flex-col gap-3">
+                        <div class="grid grid-cols-3 gap-2 items-end">
+                            
+                            <!-- SW1 (RST 버튼) -->
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen mb-1">SW1</span>
+                                <button id="btn-sw1-rst" type="button" title="보드 리셋 (Reset)"
+                                    class="tact-btn w-10 h-10 bg-zinc-300 rounded border-2 border-zinc-500 flex items-center justify-center shadow-md hover:brightness-110 cursor-pointer">
+                                    <div class="w-5 h-5 rounded-full bg-zinc-900 border border-zinc-700 shadow-inner"></div>
+                                </button>
+                                <span class="silkscreen mt-1 text-amber-300">RST</span>
+                            </div>
+
+                            <!-- SW2 (INT0 외부인터럽트 푸시버튼) -->
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen mb-1">SW2</span>
+                                <button id="btn-sw2-int0" type="button" title="외부 인터럽트 0 (INT0 / P3.2) 트리거"
+                                    class="tact-btn w-10 h-10 bg-zinc-300 rounded border-2 border-zinc-500 flex items-center justify-center shadow-md hover:brightness-110 cursor-pointer">
+                                    <div class="w-5 h-5 rounded-full bg-zinc-900 border border-zinc-700 shadow-inner"></div>
+                                </button>
+                                <span class="silkscreen mt-1 text-amber-300">INT0</span>
+                            </div>
+
+                            <!-- SW3 (2핀 빨간색 DIP 스위치: P3.4, P3.5 제어) -->
+                            <div class="flex flex-col items-center">
+                                <span class="silkscreen mb-1">SW3</span>
+                                <div class="bg-red-600 p-1.5 rounded border-2 border-red-800 shadow-md flex flex-col items-center">
+                                    <span class="text-[8px] font-bold text-white leading-none mb-1">ON</span>
+                                    <div class="flex gap-1.5">
+                                        <!-- DIP 1 (P3.4) -->
+                                        <button id="dip-1" type="button" title="SW3-1 (P3.4) ON/OFF 토글"
+                                            class="w-3.5 h-7 bg-red-900 rounded-xs p-0.5 flex flex-col justify-end cursor-pointer transition-all">
+                                            <div id="dip-1-knob" class="w-full h-3 bg-white rounded-xs shadow"></div>
+                                        </button>
+                                        <!-- DIP 2 (P3.5) -->
+                                        <button id="dip-2" type="button" title="SW3-2 (P3.5) ON/OFF 토글"
+                                            class="w-3.5 h-7 bg-red-900 rounded-xs p-0.5 flex flex-col justify-end cursor-pointer transition-all">
+                                            <div id="dip-2-knob" class="w-full h-3 bg-white rounded-xs shadow"></div>
+                                        </button>
+                                    </div>
+                                    <div class="flex gap-2.5 text-[8px] font-bold text-white leading-none mt-1">
+                                        <span>1</span>
+                                        <span>2</span>
+                                    </div>
+                                </div>
+                                <span class="text-[8px] text-emerald-200 font-mono mt-1">P3.4/3.5</span>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 실시간 포트 및 레지스터 모니터 패널 -->
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 shadow-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">SFR 포트 및 핀 상태 모니터 (실시간)</h2>
+                    <span class="text-[11px] text-slate-400 font-mono">Active-Low LED (0=ON, 1=OFF)</span>
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Port 1 모니터 -->
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold text-emerald-400 font-mono">PORT 1 (LED 출력)</span>
+                            <span id="reg-p1-hex" class="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded text-amber-300">0x0F</span>
+                        </div>
+                        <div class="grid grid-cols-8 gap-1 text-center font-mono text-[10px]" id="p1-bits-grid">
+                            <!-- JS로 비트 렌더링 -->
+                        </div>
+                    </div>
+
+                    <!-- Port 3 모니터 -->
+                    <div class="bg-slate-950 border border-slate-800 rounded-lg p-3">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold text-sky-400 font-mono">PORT 3 (스위치/INT0)</span>
+                            <span id="reg-p3-hex" class="text-xs font-mono bg-slate-800 px-2 py-0.5 rounded text-amber-300">0xFF</span>
+                        </div>
+                        <div class="grid grid-cols-8 gap-1 text-center font-mono text-[10px]" id="p3-bits-grid">
+                            <!-- JS로 비트 렌더링 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+        <!-- ==================== 오른쪽 영역: 실습 과제 선택 & 실시간 C 코드 에디터 ==================== -->
+        <section class="lg:col-span-6 flex flex-col gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+            
+            <!-- 상단: 실습 과제 프리셋 선택기 -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-800">
+                <div>
+                    <label for="task-select" class="block text-xs font-semibold text-slate-400 mb-1">7장 실습과제 프리셋 선택</label>
+                    <select id="task-select" class="w-full sm:w-auto bg-slate-800 border border-slate-700 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-emerald-500">
+                        <option value="1-1">실습 1-1: LED 1→2→3→4 순차 반복 점등 (0.5초)</option>
+                        <option value="1-2">실습 1-2: LED 4→3→2→1 순차 반복 점등 (0.5초)</option>
+                        <option value="1-3">실습 1-3: LED 1→21→321→4321 누적 점등 (1.0초)</option>
+                        <option value="2-1">실습 2-1: 2개 스위치(SW3-1, 2) 조합 대응 LED 점등</option>
+                        <option value="2-2">실습 2-2: SW3-1 ON 시 4→3→2→1 점등, OFF 시 소등</option>
+                        <option value="2-3">실습 2-3: SW3-2 ON 시 4→3→2→1, OFF 시 1→2→3→4</option>
+                        <option value="3-1">실습 3-1: 외부 인터럽트 0 (SW2 INT0) 누를 때마다 순차 점등</option>
+                        <option value="4-1">실습 4-1: 타이머1 인터럽트 이용 1초 간격 순차 점등</option>
+                    </select>
+                </div>
+
+                <!-- 실행 제어 버튼 그룹 -->
+                <div class="flex items-center gap-1.5 self-end">
+                    <button id="btn-run-pause" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition">
+                        <span id="run-pause-icon">⏸</span>
+                        <span id="run-pause-text">일시정지</span>
+                    </button>
+                    <button id="btn-step" type="button" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition" title="1스텝씩 실행">
+                        ⏭ 스텝
+                    </button>
+                </div>
+            </div>
+
+            <!-- 실습 과제 설명 배너 -->
+            <div id="task-desc" class="bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 leading-relaxed">
+                <!-- JS로 동적 업데이트 -->
+            </div>
+
+            <!-- 코드 에디터 헤더 & 배속 조절 -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-mono font-bold text-emerald-400">main.c</span>
+                    <span class="text-[11px] text-slate-400">(초기값, 비트연산, 딜레이 등을 직접 수정 가능)</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="speed-select" class="text-xs text-slate-400">시뮬레이션 배속:</label>
+                    <select id="speed-select" class="bg-slate-800 border border-slate-700 text-xs text-white rounded px-2 py-1">
+                        <option value="0.5">0.5x (느리게)</option>
+                        <option value="1" selected>1.0x (실제 시간)</option>
+                        <option value="2">2.0x (빠르게)</option>
+                        <option value="4">4.0x (매우 빠르게)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- 실시간 편집 가능한 C 코드 에디터 -->
+            <div class="relative flex-1 min-h-[300px] flex flex-col">
+                <textarea id="code-editor" spellcheck="false"
+                    class="font-mono-code w-full flex-1 bg-slate-950 text-emerald-300 text-xs sm:text-sm p-3.5 rounded-xl border border-slate-800 focus:outline-none focus:border-emerald-500 leading-relaxed resize-none"></textarea>
+            </div>
+
+            <!-- 하단 컴파일/업로드 버튼 및 메시지 콘솔 -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
+                <div id="compile-msg" class="text-xs font-mono text-emerald-400 bg-slate-950 px-3 py-2 rounded-lg border border-slate-800 flex-1 truncate">
+                    [Build] 준비 완료. 코드를 수정한 뒤 업로드를 누르세요.
+                </div>
+                <button id="btn-compile-upload" type="button"
+                    class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-900/40 transition cursor-pointer whitespace-nowrap">
+                    ⚡ 코드 컴파일 및 보드 업로드
+                </button>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        /* ============================================================================
+           1. 실습 과제 프리셋 데이터 (PDF 7장 실습 정답 코드 및 설명)
+           ============================================================================ */
+        const TASKS = {
+            "1-1": {
+                title: "실습 1-1: LED 1→2→3→4 순차 반복",
+                desc: "초기값 led = 0x0e (0000 1110)로 시작하여 약 0.5초(delay 0xa300) 간격으로 비트를 좌측 시프트((led << 1) | 0x01)하며 LED1→LED2→LED3→LED4를 순차 반복 점등합니다.",
+                code: `#include <reg51.h>
+
+void delay(unsigned int i) {
+    while (i--);
+}
+
+void main(void) {
+    unsigned char led;
+    led = 0x0e; // 초기 LED1 점등 (0000 1110)
+    do {
+        P1 = led;
+        led = (led << 1) | 0x01; // 좌측 1bit 이동 후 하위비트 1 설정
+        if (led == 0xef)
+            led = 0x0e; // LED1부터 다시 시작
+        delay(0xa300); // 약 0.5초 지연
+    } while (1);
+}`
+            },
+            "1-2": {
+                title: "실습 1-2: LED 4→3→2→1 순차 반복",
+                desc: "초기값 led = 0x07 (0000 0111)로 시작하여 약 0.5초 간격으로 우측 시프트((led >> 1) | 0x08)하며 LED4→LED3→LED2→LED1 순으로 역방향 점등합니다.",
+                code: `#include <reg51.h>
+
+void delay(unsigned int i) {
+    while (i--);
+}
+
+void main(void) {
+    unsigned char led;
+    led = 0x07; // 초기 LED4 점등 (0000 0111)
+    do {
+        P1 = led;
+        led = (led >> 1) | 0x08; // 우측 1bit 이동 후 P1.3 비트 1 설정
+        if (led == 0x0f)
+            led = 0x07; // LED4부터 다시 시작
+        delay(0xa300); // 약 0.5초 지연
+    } while (1);
+}`
+            },
+            "1-3": {
+                title: "실습 1-3: LED 1→21→321→4321 누적 점등",
+                desc: "초기값 led = 0x0e에서 OR 연산 없이 좌측 시프트(led = led << 1)만 수행하여 약 1.0초 간격으로 LED가 1개씩 누적되어 켜집니다.",
+                code: `#include <reg51.h>
+
+void delay(unsigned int i) {
+    while (i--);
+}
+
+void main(void) {
+    unsigned char led;
+    led = 0x0e; // 0000 1110 (LED1 점등)
+    do {
+        P1 = led;
+        led = (led << 1); // 누적 점등 시프트
+        if (led == 0xe0)
+            led = 0x0e; // 다시 LED1만 점등
+        delay(0xa300); // 0.5초
+        delay(0xa300); // 0.5초 (총 1.0초 지연)
+    } while (1);
+}`
+            },
+            "2-1": {
+                title: "실습 2-1: 스위치 2개 조합 대응 LED 점등",
+                desc: "보드 우측 하단의 빨간색 딥스위치 SW3(1번=P3.4, 2번=P3.5)의 ON(0)/OFF(1) 2비트 조합(00, 01, 10, 11)에 따라 LED1~LED4 중 하나를 점등합니다. 스위치 1, 2번을 클릭해보세요!",
+                code: `#include <reg51.h>
+
+void delay(unsigned char i) {
+    while (i--);
+}
+
+void main(void) {
+    unsigned char in;
+    P1 = 0x00;
+    do {
+        in = P3;
+        in = (in >> 4) & 0x03; // P3.4(SW3-1), P3.5(SW3-2) 추출
+        switch (in) {
+            case 0: P1 = 0x0e; break; // SW1=ON, SW2=ON -> LED1
+            case 1: P1 = 0x0d; break; // SW1=OFF, SW2=ON -> LED2
+            case 2: P1 = 0x0b; break; // SW1=ON, SW2=OFF -> LED3
+            case 3: P1 = 0x07; break; // SW1=OFF, SW2=OFF -> LED4
+            default: P1 = 0x00; break;
+        }
+        delay(100);
+    } while (1);
+}`
+            },
+            "2-2": {
+                title: "실습 2-2: SW3-1 ON 시 4→3→2→1 점등",
+                desc: "딥스위치 SW3-1(P3.4)을 ON(아래로 내림, Active-Low=0)으로 두면 LED가 4→3→2→1 순차 점등하고, OFF(위로 올림=1)이면 모든 LED가 소등됩니다.",
+                code: `#include <reg51.h>
+
+void delay(unsigned int i) {
+    while (i--);
+}
+
+unsigned char led;
+
+void ledloop(void) {
+    P1 = led;
+    led = (led >> 1) | 0x08;
+    if (led == 0x0f)
+        led = 0x07;
+    delay(0xa300); // 0.5초 지연
+}
+
+void main(void) {
+    unsigned char in;
+    P1 = 0x0f;
+    led = 0x07;
+    do {
+        in = P3;
+        in = (in >> 4) & 0x01; // SW3-1 (P3.4) 상태 확인
+        switch (in) {
+            case 0: ledloop(); break; // SW ON -> 역순 점등
+            case 1: P1 = 0x0f; break; // SW OFF -> 전체 소등
+            default: P1 = 0x0f; break;
+        }
+        delay(0x100);
+    } while (1);
+}`
+            },
+            "2-3": {
+                title: "실습 2-3: SW3-2에 따른 정/역방향 전환",
+                desc: "딥스위치 SW3-2(P3.5)가 ON(0)이면 LED가 4→3→2→1 역순 점등하고, OFF(1)이면 1→2→3→4 정순으로 점등합니다.",
+                code: `#include <reg51.h>
+
+void delay(unsigned int i) {
+    while (i--);
+}
+
+unsigned char led0 = 0x07, led1 = 0x0e;
+
+void ledloop0(void) { // 역순 (4->3->2->1)
+    P1 = led0;
+    led0 = (led0 >> 1) | 0x08;
+    if (led0 == 0x0f) led0 = 0x07;
+    delay(0xa300);
+}
+
+void ledloop1(void) { // 정순 (1->2->3->4)
+    P1 = led1;
+    led1 = ((led1 << 1) | 0x01) & 0x0f;
+    if (led1 == 0x0f) led1 = 0x0e;
+    delay(0xa300);
+}
+
+void main(void) {
+    unsigned char in;
+    P1 = 0x0f;
+    do {
+        in = P3;
+        in = (in >> 5) & 0x01; // SW3-2 (P3.5) 상태 확인
+        switch (in) {
+            case 0: ledloop0(); break;
+            case 1: ledloop1(); break;
+            default: P1 = 0x0f; break;
+        }
+        delay(0x100);
+    } while (1);
+}`
+            },
+            "3-1": {
+                title: "실습 3-1: 외부 인터럽트 0 (SW2 INT0)",
+                desc: "보드 하단의 검은색 푸시버튼 [SW2 INT0]을 클릭할 때마다 하강 엣지 외부 인터럽트(EXT0_int)가 발생하여 LED가 1→2→3→4 한 칸씩 이동합니다.",
+                code: `#include <reg51.h>
+
+unsigned char led;
+
+void delay(unsigned char i) {
+    while (i--);
+}
+
+void EXT0_int(void) interrupt 0 // 외부 인터럽트 0 ISR
+{
+    EA = 0;
+    led = (led << 1) | 0x01;
+    if (led == 0xef)
+        led = 0x0e;
+    P1 = led;
+    delay(200);
+    EA = 1;
+}
+
+void main(void) {
+    TCON = 0x01; // 하강 엣지 트리거
+    EX0 = 1;     // 외부 인터럽트 0 허용
+    EA = 1;      // 전체 인터럽트 허용
+    PX0 = 1;
+    led = 0x0e;  // 초기 LED1 점등
+    P1 = led;
+    while (1);   // 인터럽트 대기
+}`
+            },
+            "4-1": {
+                title: "실습 4-1: 타이머1 인터럽트 1초 점등",
+                desc: "11.0592MHz 클럭 기반 Timer 1 (Mode 1, 0.05초 * 20회 = 1.0초) 인터럽트 서비스 루틴(THR1_int)을 통해 1초마다 LED가 1→2→3→4 순차 점등합니다.",
+                code: `#include <reg51.h>
+
+unsigned char led, count;
+
+void THR1_int(void) interrupt 3 // Timer 1 ISR
+{
+    EA = 0;
+    count = 20; // 0.05초 * 20 = 1.0초
+    do {
+        while (!TF1);
+        TF1 = 0;
+        TH1 = 0x3c;
+        TL1 = 0xb0;
+        count--;
+    } while (count);
+    P1 = led;
+    led = (led << 1) | 0x01;
+    if (led == 0xef)
+        led = 0x0e;
+    EA = 1;
+}
+
+void main(void) {
+    TMOD = 0x10; // Timer 1 Mode 1 (16-bit)
+    TH1 = 0x3c;  // 0.05sec 초기값
+    TL1 = 0xb0;
+    ET1 = 1;     // Timer 1 인터럽트 허용
+    EA = 1;      // 전체 인터럽트 허용
+    PT1 = 1;
+    TR1 = 1;     // Timer 1 시작
+    led = 0x0e;
+    while (1);
+}`
+            }
+        };
+
+        /* ============================================================================
+           2. 가상 8051 하드웨어 및 시뮬레이터 상태
+           ============================================================================ */
+        const state = {
+            currentTask: "1-1",
+            isRunning: true,
+            speed: 1.0,
+            P1: 0x0E,       // Port 1 (LED1~4: P1.0~P1.3, Active-Low)
+            P3: 0xFF,       // Port 3 (P3.2=INT0, P3.4=SW3-1, P3.5=SW3-2)
+            sw3_1_on: false, // false = OFF(1), true = ON(0)
+            sw3_2_on: false, // false = OFF(1), true = ON(0)
+            // 사용자 수정 가능 파라미터 (코드 파싱을 통해 추출)
+            params: {
+                initLed: 0x0E,
+                initLed0: 0x07,
+                initLed1: 0x0E,
+                delayMs: 500,
+                countVal: 20,
+                shiftDir: "left",     // "left", "right", "accumulate", "custom"
+                useOrOne: true,
+                caseMap: [0x0E, 0x0D, 0x0B, 0x07]
+            },
+            // 내부 실행 레지스터
+            led: 0x0E,
+            led0: 0x07,
+            led1: 0x0E,
+            timerId: null
+        };
+
+        /* ============================================================================
+           3. 사용자 수정 C 코드 파서 (에디터 수정 내용을 실시간 반영)
+           ============================================================================ */
+        function parseUserCode(codeStr) {
+            const p = {
+                initLed: 0x0E,
+                initLed0: 0x07,
+                initLed1: 0x0E,
+                delayMs: 500,
+                countVal: 20,
+                shiftDir: "left",
+                useOrOne: true,
+                caseMap: [0x0E, 0x0D, 0x0B, 0x07]
+            };
+
+            // 1. 초기값 파싱 (led = 0x0e; 등)
+            const ledInitMatch = codeStr.match(/\bled\s*=\s*(0x[0-9a-fA-F]+|\d+)/);
+            if (ledInitMatch) {
+                p.initLed = parseInt(ledInitMatch[1]);
+            }
+            const led0Match = codeStr.match(/\bled0\s*=\s*(0x[0-9a-fA-F]+|\d+)/);
+            if (led0Match) p.initLed0 = parseInt(led0Match[1]);
+
+            const led1Match = codeStr.match(/\bled1\s*=\s*(0x[0-9a-fA-F]+|\d+)/);
+            if (led1Match) p.initLed1 = parseInt(led1Match[1]);
+
+            // 2. 딜레이 값 파싱 (delay(0xa300) 기준 500ms 환산)
+            const delayMatches = [...codeStr.matchAll(/delay\s*\(\s*(0x[0-9a-fA-F]+|\d+)\s*\)/g)];
+            if (delayMatches.length > 0) {
+                // main 루프 내 딜레이 합산 계산 (0xa300 = 41728 ≈ 500ms)
+                let totalTicks = 0;
+                delayMatches.forEach(m => {
+                    const val = parseInt(m[1]);
+                    if (val > 500) totalTicks += val;
+                });
+                if (totalTicks > 0) {
+                    p.delayMs = Math.max(80, Math.round((totalTicks / 41728) * 500));
+                }
+            }
+
+            // 3. 타이머1 count 값 파싱 (실습 4-1)
+            const countMatch = codeStr.match(/\bcount\s*=\s*(\d+)/);
+            if (countMatch) {
+                p.countVal = Math.max(1, parseInt(countMatch[1]));
+                p.delayMs = p.countVal * 50; // count * 0.05초
+            }
+
+            // 4. 시프트 방향 및 연산 방식 감지
+            if (codeStr.includes(">>")) {
+                p.shiftDir = "right";
+            } else if (codeStr.includes("<<")) {
+                if (codeStr.includes("| 0x01") || codeStr.includes("|0x01")) {
+                    p.shiftDir = "left";
+                } else {
+                    p.shiftDir = "accumulate";
+                }
+            }
+
+            // 5. 실습 2-1 case 문 LED 값 파싱
+            for (let c = 0; c <= 3; c++) {
+                const caseRegex = new RegExp(`case\\s+${c}\\s*:\\s*P1\\s*=\\s*(0x[0-9a-fA-F]+|\\d+)`);
+                const m = codeStr.match(caseRegex);
+                if (m) {
+                    p.caseMap[c] = parseInt(m[1]);
+                }
+            }
+
+            return p;
+        }
+
+        /* ============================================================================
+           4. 하드웨어 UI 렌더링 업데이트 (LED, LCD, 스위치, 포트 레지스터)
+           ============================================================================ */
+        function updateHardwareUI() {
+            // 1) LED1 ~ LED4 업데이트 (P1.0 ~ P1.3, Active-Low: 0이면 ON)
+            for (let i = 0; i < 4; i++) {
+                const isOn = ((state.P1 >> i) & 0x01) === 0;
+                const el = document.getElementById(`led-${i + 1}`);
+                if (isOn) {
+                    el.classList.remove("led-off");
+                    el.classList.add("led-on");
+                } else {
+                    el.classList.remove("led-on");
+                    el.classList.add("led-off");
+                }
+            }
+
+            // 2) 16x2 캐릭터 LCD 업데이트
+            const line1 = document.getElementById("lcd-line-1");
+            const line2 = document.getElementById("lcd-line-2");
+            const taskLabel = `8051 LAB EX ${state.currentTask}`.padEnd(16, " ");
+            
+            // 켜진 LED 목록 문자열 생성
+            let activeLeds = [];
+            for (let i = 0; i < 4; i++) {
+                if (((state.P1 >> i) & 0x01) === 0) activeLeds.push(i + 1);
+            }
+            const ledStr = activeLeds.length > 0 ? `LED:${activeLeds.join(",")}` : "LED:OFF";
+            const hexP1 = "0x" + state.P1.toString(16).toUpperCase().padStart(2, "0");
+            const secondText = `P1:${hexP1} ${ledStr}`.padEnd(16, " ");
+
+            line1.textContent = taskLabel.slice(0, 16);
+            line2.textContent = secondText.slice(0, 16);
+
+            // 3) 포트 레지스터 비트 모니터 업데이트
+            document.getElementById("reg-p1-hex").textContent = hexP1;
+            const hexP3 = "0x" + state.P3.toString(16).toUpperCase().padStart(2, "0");
+            document.getElementById("reg-p3-hex").textContent = hexP3;
+
+            renderBitGrid("p1-bits-grid", state.P1, ["LED1", "LED2", "LED3", "LED4", "-", "-", "-", "-"], true);
+            renderBitGrid("p3-bits-grid", state.P3, ["RXD", "TXD", "INT0", "INT1", "SW1", "SW2", "WR", "RD"], false);
+        }
+
+        function renderBitGrid(containerId, byteVal, labels, isActiveLowLed) {
+            const container = document.getElementById(containerId);
+            let html = "";
+            for (let bit = 7; bit >= 0; bit--) {
+                const val = (byteVal >> bit) & 0x01;
+                const label = labels[bit];
+                let badgeClass = "bg-slate-900 text-slate-400 border-slate-800";
+                
+                if (isActiveLowLed && bit < 4) {
+                    badgeClass = val === 0 
+                        ? "bg-red-500/20 text-red-400 border-red-500/50 font-bold" 
+                        : "bg-slate-900 text-slate-500 border-slate-800";
+                } else if (!isActiveLowLed && (bit === 2 || bit === 4 || bit === 5)) {
+                    badgeClass = val === 0
+                        ? "bg-amber-500/20 text-amber-300 border-amber-500/50 font-bold"
+                        : "bg-slate-900 text-sky-300 border-slate-800";
+                }
+
+                html += `
+                    <div class="border rounded py-1 ${badgeClass}">
+                        <div class="text-[8px] opacity-70">.${bit}</div>
+                        <div class="text-xs">${val}</div>
+                        <div class="text-[8px] truncate px-0.5">${label}</div>
+                    </div>
+                `;
+            }
+            container.innerHTML = html;
+        }
+
+        /* ============================================================================
+           5. 8051 MCU 1스텝 실행 로직 (실습 과제별 동작 엔진)
+           ============================================================================ */
+        function executeStep() {
+            const task = state.currentTask;
+            const p = state.params;
+
+            // P3 비트 갱신 (SW3-1 -> P3.4, SW3-2 -> P3.5, Active-Low)
+            let p3Val = 0xFF;
+            if (state.sw3_1_on) p3Val &= ~(1 << 4);
+            if (state.sw3_2_on) p3Val &= ~(1 << 5);
+            state.P3 = p3Val;
+
+            if (task === "1-1" || task === "4-1") {
+                // LED 1 -> 2 -> 3 -> 4 순차 반복
+                state.P1 = state.led;
+                state.led = ((state.led << 1) | 0x01) & 0xFF;
+                if (state.led === 0xEF || (state.led & 0x0F) === 0x0F) {
+                    state.led = p.initLed;
+                }
+            } 
+            else if (task === "1-2") {
+                // LED 4 -> 3 -> 2 -> 1 순차 반복
+                state.P1 = state.led;
+                state.led = (state.led >> 1) | 0x08;
+                if (state.led === 0x0F) {
+                    state.led = p.initLed;
+                }
+            } 
+            else if (task === "1-3") {
+                // LED 1 -> 21 -> 321 -> 4321 누적 점등
+                state.P1 = state.led;
+                state.led = (state.led << 1) & 0xFF;
+                if (state.led === 0xE0 || (state.led & 0x0F) === 0x00) {
+                    state.led = p.initLed;
+                }
+            } 
+            else if (task === "2-1") {
+                // 2개 스위치(P3.4, P3.5) 조합에 대응해 LED 점등
+                const swIn = (state.P3 >> 4) & 0x03;
+                state.P1 = p.caseMap[swIn] !== undefined ? p.caseMap[swIn] : 0x0F;
+            } 
+            else if (task === "2-2") {
+                // SW3-1 (P3.4) ON(0)이면 4->3->2->1, OFF(1)이면 소등
+                const sw1 = (state.P3 >> 4) & 0x01;
+                if (sw1 === 0) {
+                    state.P1 = state.led;
+                    state.led = (state.led >> 1) | 0x08;
+                    if (state.led === 0x0F) state.led = 0x07;
+                } else {
+                    state.P1 = 0x0F;
+                    state.led = 0x07;
+                }
+            } 
+            else if (task === "2-3") {
+                // SW3-2 (P3.5) ON(0)이면 역순(4->3->2->1), OFF(1)이면 정순(1->2->3->4)
+                const sw2 = (state.P3 >> 5) & 0x01;
+                if (sw2 === 0) {
+                    state.P1 = state.led0;
+                    state.led0 = (state.led0 >> 1) | 0x08;
+                    if (state.led0 === 0x0F) state.led0 = p.initLed0;
+                } else {
+                    state.P1 = state.led1;
+                    state.led1 = ((state.led1 << 1) | 0x01) & 0x0F;
+                    if (state.led1 === 0x0F) state.led1 = p.initLed1;
+                }
+            } 
+            else if (task === "3-1") {
+                // 외부 인터럽트 대기 상태 (버튼 클릭 시 triggerExternalInterrupt0 호출)
+                state.P1 = state.led;
+            }
+
+            updateHardwareUI();
+        }
+
+        // 실습 3-1: 외부 인터럽트 0 (SW2 INT0 버튼 클릭 시)
+        function triggerExternalInterrupt0() {
+            // P3.2 순간 하강 엣지 표시
+            state.P3 &= ~(1 << 2);
+            updateHardwareUI();
+
+            setTimeout(() => {
+                state.P3 |= (1 << 2);
+                if (state.currentTask === "3-1") {
+                    state.led = ((state.led << 1) | 0x01) & 0xFF;
+                    if (state.led === 0xEF || (state.led & 0x0F) === 0x0F) {
+                        state.led = state.params.initLed;
+                    }
+                    state.P1 = state.led;
+                }
+                updateHardwareUI();
+            }, 120);
+        }
+
+        /* ============================================================================
+           6. 타이머 스케줄러 및 보드 리셋/컴파일 제어
+           ============================================================================ */
+        function restartSimulationLoop() {
+            if (state.timerId) {
+                clearInterval(state.timerId);
+                state.timerId = null;
+            }
+            if (!state.isRunning) return;
+
+            // 스위치 폴링 과제(2-1)는 빠른 주기로 응답, 나머지는 딜레이 주기로 실행
+            let intervalMs = state.params.delayMs;
+            if (state.currentTask === "2-1" || state.currentTask === "3-1") {
+                intervalMs = 100;
+            }
+            intervalMs = Math.max(40, intervalMs / state.speed);
+
+            state.timerId = setInterval(() => {
+                executeStep();
+            }, intervalMs);
+        }
+
+        function resetBoard(showMsg = true) {
+            const code = document.getElementById("code-editor").value;
+            state.params = parseUserCode(code);
+
+            // 초기 레지스터 복원
+            state.led = state.params.initLed;
+            state.led0 = state.params.initLed0;
+            state.led1 = state.params.initLed1;
+
+            if (state.currentTask === "1-2") {
+                state.led = state.params.initLed === 0x0E ? 0x07 : state.params.initLed;
+            }
+            if (state.currentTask === "3-1") {
+                state.P1 = state.led;
+            } else {
+                state.P1 = 0x0F;
+            }
+
+            updateHardwareUI();
+            executeStep();
+            restartSimulationLoop();
+
+            if (showMsg) {
+                const msgEl = document.getElementById("compile-msg");
+                msgEl.textContent = `[Build Success] HEX 생성 및 AT89S51 업로드 완료 (주기: ${state.params.delayMs}ms)`;
+                msgEl.className = "text-xs font-mono text-emerald-400 bg-slate-950 px-3 py-2 rounded-lg border border-emerald-500/40 flex-1 truncate";
+            }
+        }
+
+        function loadTaskPreset(taskKey) {
+            state.currentTask = taskKey;
+            const taskData = TASKS[taskKey];
+            document.getElementById("task-desc").innerHTML = `<strong class="text-emerald-400">${taskData.title}:</strong> ${taskData.desc}`;
+            document.getElementById("code-editor").value = taskData.code;
+
+            // 실습 2-2, 2-3 편의상 딥스위치 안내 및 초기 실행
+            resetBoard(false);
+            document.getElementById("compile-msg").textContent = `[Loaded] ${taskData.title} 코드가 로드되었습니다.`;
+        }
+
+        /* ============================================================================
+           7. 이벤트 리스너 바인딩
+           ============================================================================ */
+        document.getElementById("task-select").addEventListener("change", (e) => {
+            loadTaskPreset(e.target.value);
+        });
+
+        document.getElementById("btn-compile-upload").addEventListener("click", () => {
+            resetBoard(true);
+        });
+
+        // SW1 (RST 버튼) 클릭 -> MCU 하드웨어 리셋
+        document.getElementById("btn-sw1-rst").addEventListener("click", () => {
+            resetBoard(false);
+            const msgEl = document.getElementById("compile-msg");
+            msgEl.textContent = "[Hardware Reset] SW1(RST) 눌림 -> 8051 MCU가 초기화되었습니다.";
+        });
+
+        // SW2 (INT0 버튼) 클릭 -> 외부 인터럽트 0 트리거
+        document.getElementById("btn-sw2-int0").addEventListener("click", () => {
+            triggerExternalInterrupt0();
+        });
+
+        // SW3-1 DIP 스위치 토글 (P3.4)
+        document.getElementById("dip-1").addEventListener("click", () => {
+            state.sw3_1_on = !state.sw3_1_on;
+            const btn = document.getElementById("dip-1");
+            // ON이면 노브가 위로 올라감 (justify-start), OFF면 아래(justify-end)
+            btn.classList.toggle("justify-start", state.sw3_1_on);
+            btn.classList.toggle("justify-end", !state.sw3_1_on);
+            executeStep();
+        });
+
+        // SW3-2 DIP 스위치 토글 (P3.5)
+        document.getElementById("dip-2").addEventListener("click", () => {
+            state.sw3_2_on = !state.sw3_2_on;
+            const btn = document.getElementById("dip-2");
+            btn.classList.toggle("justify-start", state.sw3_2_on);
+            btn.classList.toggle("justify-end", !state.sw3_2_on);
+            executeStep();
+        });
+
+        // 실행 / 일시정지 버튼
+        document.getElementById("btn-run-pause").addEventListener("click", () => {
+            state.isRunning = !state.isRunning;
+            const icon = document.getElementById("run-pause-icon");
+            const text = document.getElementById("run-pause-text");
+            const badge = document.getElementById("status-badge");
+
+            if (state.isRunning) {
+                icon.textContent = "⏸";
+                text.textContent = "일시정지";
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>MCU 실행 중';
+                badge.className = "px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-medium flex items-center gap-1.5";
+                restartSimulationLoop();
+            } else {
+                icon.textContent = "▶";
+                text.textContent = "계속 실행";
+                badge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span>일시정지됨';
+                badge.className = "px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 font-medium flex items-center gap-1.5";
+                if (state.timerId) clearInterval(state.timerId);
+            }
+        });
+
+        // 1스텝 실행 버튼
+        document.getElementById("btn-step").addEventListener("click", () => {
+            if (state.isRunning) {
+                document.getElementById("btn-run-pause").click();
+            }
+            executeStep();
+        });
+
+        // 배속 변경
+        document.getElementById("speed-select").addEventListener("change", (e) => {
+            state.speed = parseFloat(e.target.value);
+            restartSimulationLoop();
+        });
+
+        // 페이지 로드 시 실습 1-1 초기화 및 시작
+        window.onload = function() {
+            loadTaskPreset("1-1");
+        };
+    </script>
+</body>
+</html>: inset 0 4px 10px rgba(0, 0, 0, 0.45), 0 1px 0 rgba(255, 255, 255, 0.2);
+            font-family: 'JetBrains Mono', monospace;
+            color: #1a2405;
+            text-shadow: 0 1px
